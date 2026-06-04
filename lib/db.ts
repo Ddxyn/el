@@ -13,41 +13,22 @@ export async function getDataHarianList(params?: {
   limit?: number
   offset?: number
 }): Promise<DataHarian[]> {
-  let viewQuery = supabaseAdmin
-    .from('v_data_harian')
-    .select('*')
-    .order('tanggal', { ascending: false })
-    .order('created_at', { ascending: false })
-
-  if (params?.from) viewQuery = viewQuery.gte('tanggal', params.from)
-  if (params?.to)   viewQuery = viewQuery.lte('tanggal', params.to)
-  if (params?.offset !== undefined) {
-    viewQuery = viewQuery.range(params.offset, params.offset + (params.limit ?? 20) - 1)
-  } else if (params?.limit) {
-    viewQuery = viewQuery.limit(params.limit)
-  }
-
-  const { data, error } = await viewQuery
-  if (!error) return data ?? []
-
-  console.error('getDataHarianList view fallback:', error.message)
-
-  let baseQuery = supabaseAdmin
+  let query = supabaseAdmin
     .from('data_harian')
     .select('id, tanggal, harga_per_kg, catatan, created_at')
     .order('tanggal', { ascending: false })
     .order('created_at', { ascending: false })
 
-  if (params?.from) baseQuery = baseQuery.gte('tanggal', params.from)
-  if (params?.to)   baseQuery = baseQuery.lte('tanggal', params.to)
+  if (params?.from) query = query.gte('tanggal', params.from)
+  if (params?.to) query = query.lte('tanggal', params.to)
   if (params?.offset !== undefined) {
-    baseQuery = baseQuery.range(params.offset, params.offset + (params.limit ?? 20) - 1)
+    query = query.range(params.offset, params.offset + (params.limit ?? 20) - 1)
   } else if (params?.limit) {
-    baseQuery = baseQuery.limit(params.limit)
+    query = query.limit(params.limit)
   }
 
-  const { data: rows, error: baseError } = await baseQuery
-  if (baseError) throw baseError
+  const { data: rows, error } = await query
+  if (error) throw error
   if (!rows || rows.length === 0) return []
 
   const ids = rows.map(row => row.id)
@@ -105,48 +86,12 @@ export async function getDataHarianList(params?: {
 }
 
 export async function getDataHarianById(id: string): Promise<DataHarian | null> {
-  const { data: dh, error } = await supabaseAdmin
-    .from('v_data_harian')
-    .select('*')
+  const { data: base, error } = await supabaseAdmin
+    .from('data_harian')
+    .select('id, tanggal, harga_per_kg, catatan, created_at')
     .eq('id', id)
     .single()
-  if (error) {
-    console.error('getDataHarianById view fallback:', error.message)
-
-    const { data: base, error: baseError } = await supabaseAdmin
-      .from('data_harian')
-      .select('id, tanggal, harga_per_kg, catatan, created_at')
-      .eq('id', id)
-      .single()
-    if (baseError || !base) return null
-
-    const [supir, pemanen, pengeluaran] = await Promise.all([
-      supabaseAdmin.from('supir_tonase').select('*').eq('data_harian_id', id),
-      supabaseAdmin.from('pemanen_tandan').select('*').eq('data_harian_id', id),
-      supabaseAdmin.from('pengeluaran').select('*').eq('data_harian_id', id),
-    ])
-
-    const totalTonase = (supir.data ?? []).reduce((sum, row) => sum + Number(row.tonase), 0)
-    const totalTandan = (pemanen.data ?? []).reduce((sum, row) => sum + Number(row.jumlah_tandan), 0)
-    const totalPengeluaran = (pengeluaran.data ?? []).reduce((sum, row) => sum + Number(row.jumlah), 0)
-    const totalPemasukan = totalTonase * Number(base.harga_per_kg)
-
-    return {
-      ...base,
-      created_by_nama: undefined,
-      updated_by_nama: undefined,
-      updated_at: base.created_at,
-      total_tonase: totalTonase,
-      total_pemasukan: totalPemasukan,
-      total_pengeluaran: totalPengeluaran,
-      keuntungan: totalPemasukan - totalPengeluaran,
-      total_tandan: totalTandan,
-      jumlah_supir: supir.data?.length ?? 0,
-      supir_list: supir.data ?? [],
-      pemanen_list: pemanen.data ?? [],
-      pengeluaran_list: pengeluaran.data ?? [],
-    }
-  }
+  if (error || !base) return null
 
   // Load relasi
   const [supir, pemanen, pengeluaran] = await Promise.all([
@@ -155,8 +100,22 @@ export async function getDataHarianById(id: string): Promise<DataHarian | null> 
     supabaseAdmin.from('pengeluaran').select('*').eq('data_harian_id', id),
   ])
 
+  const totalTonase = (supir.data ?? []).reduce((sum, row) => sum + Number(row.tonase), 0)
+  const totalTandan = (pemanen.data ?? []).reduce((sum, row) => sum + Number(row.jumlah_tandan), 0)
+  const totalPengeluaran = (pengeluaran.data ?? []).reduce((sum, row) => sum + Number(row.jumlah), 0)
+  const totalPemasukan = totalTonase * Number(base.harga_per_kg)
+
   return {
-    ...dh,
+    ...base,
+    created_by_nama: undefined,
+    updated_by_nama: undefined,
+    updated_at: base.created_at,
+    total_tonase: totalTonase,
+    total_pemasukan: totalPemasukan,
+    total_pengeluaran: totalPengeluaran,
+    keuntungan: totalPemasukan - totalPengeluaran,
+    total_tandan: totalTandan,
+    jumlah_supir: supir.data?.length ?? 0,
     supir_list: supir.data ?? [],
     pemanen_list: pemanen.data ?? [],
     pengeluaran_list: pengeluaran.data ?? [],
@@ -329,13 +288,9 @@ export async function deleteDataHarianByDateRange(from: string, to: string) {
 // RINGKASAN / STATISTIK
 // ============================================================
 export async function getRingkasan(from: string, to: string): Promise<Ringkasan> {
-  const { data } = await supabaseAdmin
-    .from('v_data_harian')
-    .select('total_pemasukan, total_pengeluaran, keuntungan, total_tonase, total_tandan')
-    .gte('tanggal', from)
-    .lte('tanggal', to)
+  const data = await getDataHarianList({ from, to })
 
-  if (!data || data.length === 0) {
+  if (data.length === 0) {
     return {
       total_pemasukan: 0, total_pengeluaran: 0,
       keuntungan: 0, total_tonase: 0,
@@ -355,26 +310,38 @@ export async function getRingkasan(from: string, to: string): Promise<Ringkasan>
 
 // Tren per hari untuk chart
 export async function getTrendData(from: string, to: string) {
-  const { data } = await supabaseAdmin
-    .from('v_data_harian')
-    .select('tanggal, total_pemasukan, total_pengeluaran, keuntungan, total_tonase')
-    .gte('tanggal', from)
-    .lte('tanggal', to)
-    .order('tanggal', { ascending: true })
-  return data ?? []
+  const data = await getDataHarianList({ from, to })
+  return data
+    .map(d => ({
+      tanggal: d.tanggal,
+      total_pemasukan: d.total_pemasukan,
+      total_pengeluaran: d.total_pengeluaran,
+      keuntungan: d.keuntungan,
+      total_tonase: d.total_tonase,
+    }))
+    .sort((a, b) => a.tanggal.localeCompare(b.tanggal))
 }
 
 // Breakdown pengeluaran per kategori
 export async function getPengeluaranByKategori(from: string, to: string) {
-  const { data } = await supabaseAdmin
-    .from('pengeluaran')
-    .select('kategori, jumlah')
+  const { data: harian, error: harianError } = await supabaseAdmin
+    .from('data_harian')
+    .select('id')
     .gte('tanggal', from)
     .lte('tanggal', to)
+  if (harianError) throw harianError
 
-  if (!data) return []
+  const ids = (harian ?? []).map(row => row.id)
+  if (ids.length === 0) return []
+
+  const { data, error } = await supabaseAdmin
+    .from('pengeluaran')
+    .select('kategori, jumlah')
+    .in('data_harian_id', ids)
+
+  if (error) throw error
   const map = new Map<string, number>()
-  for (const p of data) {
+  for (const p of data ?? []) {
     map.set(p.kategori, (map.get(p.kategori) ?? 0) + Number(p.jumlah))
   }
   return Array.from(map.entries())
