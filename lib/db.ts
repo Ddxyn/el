@@ -427,31 +427,41 @@ export async function getKategori(): Promise<KategoriPengeluaran[]> {
 
 export async function addKategori(nama: string): Promise<KategoriPengeluaran> {
   const cleanName = nama.trim()
+  const { data: existing, error: existingError } = await supabaseAdmin
+    .from('kategori_pengeluaran')
+    .select('*')
+    .ilike('nama', cleanName)
+    .limit(1)
+    .maybeSingle()
+  if (existingError) throw existingError
+
+  if (existing) {
+    if (!existing.aktif) {
+      const { data, error } = await supabaseAdmin
+        .from('kategori_pengeluaran')
+        .update({ aktif: true })
+        .eq('id', existing.id)
+        .select('*')
+        .single()
+      if (error) throw error
+      return data
+    }
+    return existing
+  }
+
   const { data, error } = await supabaseAdmin
     .from('kategori_pengeluaran')
-    .upsert({ nama: cleanName, icon: 'other', aktif: true }, { onConflict: 'nama' })
+    .insert({ id: crypto.randomUUID(), nama: cleanName, icon: 'other', aktif: true })
     .select('*')
     .single()
   if (error) throw error
   return data
 }
 
-const DEFAULT_KATEGORI_NAMES = new Set([
-  'Upah Panen',
-  'Upah Tarik Bargas',
-  'Upah Muat',
-  'Biaya Transportasi',
-  'Biaya Lainnya',
-])
+const DEFAULT_KATEGORI_IDS = new Set(['k1', 'k2', 'k3', 'k4', 'k5'])
 
 export async function deleteKategori(id: string): Promise<void> {
-  const { data } = await supabaseAdmin
-    .from('kategori_pengeluaran')
-    .select('nama')
-    .eq('id', id)
-    .single()
-
-  if (data?.nama && DEFAULT_KATEGORI_NAMES.has(data.nama)) {
+  if (DEFAULT_KATEGORI_IDS.has(id)) {
     throw new Error('Kategori bawaan tidak bisa dihapus')
   }
 

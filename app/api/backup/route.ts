@@ -78,13 +78,9 @@ function createdAt(value: unknown) {
   return raw || new Date().toISOString()
 }
 
-function isUuid(value: string) {
-  return /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(value)
-}
-
-function uuidValue(value: unknown) {
+function idValue(value: unknown) {
   const raw = text(value)
-  return isUuid(raw) ? raw : crypto.randomUUID()
+  return raw || crypto.randomUUID()
 }
 
 function isDuplicateKey(error: { code?: string }) {
@@ -120,13 +116,18 @@ async function restoreOfflineBackup(payload: BackupPayload, session: { id?: stri
 
     const { error } = await supabaseAdmin
       .from('kategori_pengeluaran')
-      .upsert({
+      .insert({
+        id: idValue(row.id),
         nama,
         icon: text(row.icon, 'other'),
         aktif: boolValue(row.aktif),
-      }, { onConflict: 'nama' })
+      })
 
     if (error) {
+      if (isDuplicateKey(error)) {
+        increment(summary, 'kategori_pengeluaran', 'skipped')
+        continue
+      }
       errors.push(`kategori_pengeluaran "${nama}": ${error.message}`)
       increment(summary, 'kategori_pengeluaran', 'skipped')
     } else {
@@ -136,7 +137,7 @@ async function restoreOfflineBackup(payload: BackupPayload, session: { id?: stri
 
   for (const row of rowsFrom(payload, 'data_harian')) {
     const sourceId = text(row.id) || crypto.randomUUID()
-    const dataHarianId = isUuid(sourceId) ? sourceId : crypto.randomUUID()
+    const dataHarianId = sourceId
     const tanggal = dateText(row.tanggal)
     if (!tanggal) {
       increment(summary, 'data_harian', 'skipped')
@@ -202,7 +203,7 @@ async function restoreOfflineBackup(payload: BackupPayload, session: { id?: stri
 
   for (const row of rowsFrom(payload, 'supir_tonase')) {
     const parentSourceId = text(row.data_harian_id)
-    const dataHarianId = idMap.get(parentSourceId) ?? (isUuid(parentSourceId) ? parentSourceId : '')
+    const dataHarianId = idMap.get(parentSourceId) ?? parentSourceId
     if (!dataHarianId || !restorableDataIds.has(parentSourceId)) {
       increment(summary, 'supir_tonase', 'skipped')
       continue
@@ -228,7 +229,7 @@ async function restoreOfflineBackup(payload: BackupPayload, session: { id?: stri
     }
 
     const { error } = await supabaseAdmin.from('supir_tonase').insert({
-      id: uuidValue(row.id),
+      id: idValue(row.id),
       data_harian_id: dataHarianId,
       nama_supir: namaSupir,
       tonase,
@@ -249,7 +250,7 @@ async function restoreOfflineBackup(payload: BackupPayload, session: { id?: stri
 
   for (const row of rowsFrom(payload, 'pemanen_tandan')) {
     const parentSourceId = text(row.data_harian_id)
-    const dataHarianId = idMap.get(parentSourceId) ?? (isUuid(parentSourceId) ? parentSourceId : '')
+    const dataHarianId = idMap.get(parentSourceId) ?? parentSourceId
     if (!dataHarianId || !restorableDataIds.has(parentSourceId)) {
       increment(summary, 'pemanen_tandan', 'skipped')
       continue
@@ -275,7 +276,7 @@ async function restoreOfflineBackup(payload: BackupPayload, session: { id?: stri
     }
 
     const { error } = await supabaseAdmin.from('pemanen_tandan').insert({
-      id: uuidValue(row.id),
+      id: idValue(row.id),
       data_harian_id: dataHarianId,
       nama_pemanen: namaPemanen,
       jumlah_tandan: jumlahTandan,
@@ -296,7 +297,7 @@ async function restoreOfflineBackup(payload: BackupPayload, session: { id?: stri
 
   for (const row of rowsFrom(payload, 'pengeluaran')) {
     const parentSourceId = text(row.data_harian_id)
-    const dataHarianId = idMap.get(parentSourceId) ?? (isUuid(parentSourceId) ? parentSourceId : null)
+    const dataHarianId = (idMap.get(parentSourceId) ?? parentSourceId) || null
 
     const tanggal = dateText(row.tanggal)
     const kategori = text(row.kategori)
@@ -324,7 +325,7 @@ async function restoreOfflineBackup(payload: BackupPayload, session: { id?: stri
     }
 
     const { error } = await supabaseAdmin.from('pengeluaran').insert({
-      id: uuidValue(row.id),
+      id: idValue(row.id),
       data_harian_id: dataHarianId,
       tanggal,
       kategori,

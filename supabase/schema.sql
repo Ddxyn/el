@@ -50,7 +50,7 @@ CREATE TABLE IF NOT EXISTS visitor_log (
 -- TABEL DATA HARIAN
 -- ============================================================
 CREATE TABLE IF NOT EXISTS data_harian (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+  id TEXT PRIMARY KEY DEFAULT uuid_generate_v4()::text,
   tanggal DATE NOT NULL,
   harga_per_kg NUMERIC(12,2) NOT NULL DEFAULT 0,
   catatan TEXT,
@@ -69,8 +69,8 @@ CREATE INDEX IF NOT EXISTS idx_data_harian_tanggal
 -- TABEL SUPIR TONASE
 -- ============================================================
 CREATE TABLE IF NOT EXISTS supir_tonase (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  data_harian_id UUID NOT NULL REFERENCES data_harian(id) ON DELETE CASCADE,
+  id TEXT PRIMARY KEY DEFAULT uuid_generate_v4()::text,
+  data_harian_id TEXT NOT NULL REFERENCES data_harian(id) ON DELETE CASCADE,
   nama_supir TEXT NOT NULL,
   tonase NUMERIC(12,2) NOT NULL,
   tanggal DATE NOT NULL,
@@ -81,8 +81,8 @@ CREATE TABLE IF NOT EXISTS supir_tonase (
 -- TABEL PEMANEN TANDAN
 -- ============================================================
 CREATE TABLE IF NOT EXISTS pemanen_tandan (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  data_harian_id UUID NOT NULL REFERENCES data_harian(id) ON DELETE CASCADE,
+  id TEXT PRIMARY KEY DEFAULT uuid_generate_v4()::text,
+  data_harian_id TEXT NOT NULL REFERENCES data_harian(id) ON DELETE CASCADE,
   nama_pemanen TEXT NOT NULL,
   jumlah_tandan INTEGER NOT NULL,
   tanggal DATE NOT NULL,
@@ -93,8 +93,8 @@ CREATE TABLE IF NOT EXISTS pemanen_tandan (
 -- TABEL PENGELUARAN
 -- ============================================================
 CREATE TABLE IF NOT EXISTS pengeluaran (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  data_harian_id UUID REFERENCES data_harian(id) ON DELETE CASCADE,
+  id TEXT PRIMARY KEY DEFAULT uuid_generate_v4()::text,
+  data_harian_id TEXT REFERENCES data_harian(id) ON DELETE CASCADE,
   tanggal DATE NOT NULL,
   kategori TEXT NOT NULL,
   deskripsi TEXT,
@@ -108,21 +108,24 @@ CREATE TABLE IF NOT EXISTS pengeluaran (
 -- TABEL KATEGORI PENGELUARAN
 -- ============================================================
 CREATE TABLE IF NOT EXISTS kategori_pengeluaran (
-  id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
-  nama TEXT NOT NULL UNIQUE,
+  id TEXT PRIMARY KEY DEFAULT uuid_generate_v4()::text,
+  nama TEXT NOT NULL,
   icon TEXT DEFAULT 'other',
   aktif BOOLEAN DEFAULT true,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 -- Insert default kategori
-INSERT INTO kategori_pengeluaran (nama, icon) VALUES
-  ('Upah Panen', 'harvest'),
-  ('Upah Tarik Bargas', 'transport'),
-  ('Upah Muat', 'load'),
-  ('Biaya Transportasi', 'truck'),
-  ('Biaya Lainnya', 'other')
-ON CONFLICT (nama) DO NOTHING;
+INSERT INTO kategori_pengeluaran (id, nama, icon, aktif) VALUES
+  ('k1', 'Upah Panen', 'harvest', true),
+  ('k2', 'Upah Tarik Bargas', 'transport', true),
+  ('k3', 'Upah Muat', 'load', true),
+  ('k4', 'Biaya Transportasi', 'truck', true),
+  ('k5', 'Biaya Lainnya', 'other', true)
+ON CONFLICT (id) DO UPDATE SET
+  nama = EXCLUDED.nama,
+  icon = EXCLUDED.icon,
+  aktif = EXCLUDED.aktif;
 
 -- ============================================================
 -- TABEL ACTIVITY LOG (audit trail)
@@ -133,7 +136,7 @@ CREATE TABLE IF NOT EXISTS activity_log (
   user_nama TEXT,
   action TEXT NOT NULL,
   entity TEXT,
-  entity_id UUID,
+  entity_id TEXT,
   detail JSONB,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
