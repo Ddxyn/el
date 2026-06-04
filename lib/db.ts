@@ -115,7 +115,7 @@ export async function getDataHarianById(id: string): Promise<DataHarian | null> 
 
     const { data: base, error: baseError } = await supabaseAdmin
       .from('data_harian')
-      .select('id, tanggal, harga_per_kg, catatan, created_by_nama, updated_by_nama, created_at, updated_at')
+      .select('id, tanggal, harga_per_kg, catatan, created_at')
       .eq('id', id)
       .single()
     if (baseError || !base) return null
@@ -133,6 +133,9 @@ export async function getDataHarianById(id: string): Promise<DataHarian | null> 
 
     return {
       ...base,
+      created_by_nama: undefined,
+      updated_by_nama: undefined,
+      updated_at: base.created_at,
       total_tonase: totalTonase,
       total_pemasukan: totalPemasukan,
       total_pengeluaran: totalPengeluaran,
@@ -160,19 +163,13 @@ export async function getDataHarianById(id: string): Promise<DataHarian | null> 
   }
 }
 
-export async function createDataHarian(
-  form: FormDataHarian,
-  userId: string,
-  userName: string
-): Promise<DataHarian> {
+export async function createDataHarian(form: FormDataHarian): Promise<DataHarian> {
   const { data: dh, error } = await supabaseAdmin
     .from('data_harian')
     .insert({
       tanggal: form.tanggal,
       harga_per_kg: parseFloat(form.harga_per_kg),
       catatan: form.catatan || null,
-      created_by: userId,
-      created_by_nama: userName,
     })
     .select()
     .single()
@@ -230,8 +227,6 @@ export async function createDataHarian(
           kategori: p.kategori,
           deskripsi: p.deskripsi || null,
           jumlah: parseFloat(p.jumlah),
-          created_by: userId,
-          created_by_nama: userName,
         }))
       )
     }
@@ -242,9 +237,7 @@ export async function createDataHarian(
 
 export async function updateDataHarian(
   id: string,
-  form: FormDataHarian,
-  userId: string,
-  userName: string
+  form: FormDataHarian
 ): Promise<void> {
   await supabaseAdmin
     .from('data_harian')
@@ -252,9 +245,6 @@ export async function updateDataHarian(
       tanggal: form.tanggal,
       harga_per_kg: parseFloat(form.harga_per_kg),
       catatan: form.catatan || null,
-      updated_by: userId,
-      updated_by_nama: userName,
-      updated_at: new Date().toISOString(),
     })
     .eq('id', id)
 
@@ -299,8 +289,6 @@ export async function updateDataHarian(
         kategori: p.kategori,
         deskripsi: p.deskripsi || null,
         jumlah: parseFloat(p.jumlah),
-        created_by: userId,
-        created_by_nama: userName,
       }))
     ),
   ])

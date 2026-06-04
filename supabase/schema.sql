@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS users (
   id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
   nama TEXT NOT NULL,
   password_hash TEXT NOT NULL,
-  role TEXT NOT NULL CHECK (role IN ('admin', 'petugas')),
+  role TEXT NOT NULL CHECK (role IN ('admin', 'petugas', 'melihat')),
   keterangan TEXT,
   aktif BOOLEAN DEFAULT true,
   created_at TIMESTAMPTZ DEFAULT NOW(),
@@ -54,12 +54,7 @@ CREATE TABLE IF NOT EXISTS data_harian (
   tanggal DATE NOT NULL,
   harga_per_kg NUMERIC(12,2) NOT NULL DEFAULT 0,
   catatan TEXT,
-  created_by UUID REFERENCES users(id),
-  created_by_nama TEXT,
-  updated_by UUID REFERENCES users(id),
-  updated_by_nama TEXT,
-  created_at TIMESTAMPTZ DEFAULT NOW(),
-  updated_at TIMESTAMPTZ DEFAULT NOW()
+  created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
 CREATE INDEX IF NOT EXISTS idx_data_harian_tanggal
@@ -73,8 +68,7 @@ CREATE TABLE IF NOT EXISTS supir_tonase (
   data_harian_id TEXT NOT NULL REFERENCES data_harian(id) ON DELETE CASCADE,
   nama_supir TEXT NOT NULL,
   tonase NUMERIC(12,2) NOT NULL,
-  tanggal DATE NOT NULL,
-  created_at TIMESTAMPTZ DEFAULT NOW()
+  tanggal DATE NOT NULL
 );
 
 -- ============================================================
@@ -85,8 +79,7 @@ CREATE TABLE IF NOT EXISTS pemanen_tandan (
   data_harian_id TEXT NOT NULL REFERENCES data_harian(id) ON DELETE CASCADE,
   nama_pemanen TEXT NOT NULL,
   jumlah_tandan INTEGER NOT NULL,
-  tanggal DATE NOT NULL,
-  created_at TIMESTAMPTZ DEFAULT NOW()
+  tanggal DATE NOT NULL
 );
 
 -- ============================================================
@@ -99,8 +92,6 @@ CREATE TABLE IF NOT EXISTS pengeluaran (
   kategori TEXT NOT NULL,
   deskripsi TEXT,
   jumlah NUMERIC(14,2) NOT NULL,
-  created_by UUID REFERENCES users(id),
-  created_by_nama TEXT,
   created_at TIMESTAMPTZ DEFAULT NOW()
 );
 
@@ -111,8 +102,7 @@ CREATE TABLE IF NOT EXISTS kategori_pengeluaran (
   id TEXT PRIMARY KEY DEFAULT uuid_generate_v4()::text,
   nama TEXT NOT NULL,
   icon TEXT DEFAULT 'other',
-  aktif BOOLEAN DEFAULT true,
-  created_at TIMESTAMPTZ DEFAULT NOW()
+  aktif BOOLEAN DEFAULT true
 );
 
 -- Insert default kategori
@@ -165,10 +155,10 @@ SELECT
   dh.tanggal,
   dh.harga_per_kg,
   dh.catatan,
-  dh.created_by_nama,
-  dh.updated_by_nama,
+  NULL::TEXT AS created_by_nama,
+  NULL::TEXT AS updated_by_nama,
   dh.created_at,
-  dh.updated_at,
+  dh.created_at AS updated_at,
   COALESCE(SUM(st.tonase), 0) AS total_tonase,
   COALESCE(SUM(st.tonase), 0) * dh.harga_per_kg AS total_pemasukan,
   COALESCE((
@@ -190,5 +180,4 @@ SELECT
   ), 0) AS jumlah_pemanen
 FROM data_harian dh
 LEFT JOIN supir_tonase st ON st.data_harian_id = dh.id
-GROUP BY dh.id, dh.tanggal, dh.harga_per_kg, dh.catatan,
-         dh.created_by_nama, dh.updated_by_nama, dh.created_at, dh.updated_at;
+GROUP BY dh.id, dh.tanggal, dh.harga_per_kg, dh.catatan, dh.created_at;

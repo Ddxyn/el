@@ -100,12 +100,10 @@ function emptySummary(): ImportSummary {
   return Object.fromEntries(TABLES.map(table => [table, { inserted: 0, skipped: 0 }])) as ImportSummary
 }
 
-async function restoreOfflineBackup(payload: BackupPayload, session: { id?: string; nama: string }) {
+async function restoreOfflineBackup(payload: BackupPayload) {
   const summary = emptySummary()
   const errors: string[] = []
-  const idMap = new Map<string, string>()
   const restorableDataIds = new Set<string>()
-  const legacyMappedDataIds = new Set<string>()
 
   for (const row of rowsFrom(payload, 'kategori_pengeluaran')) {
     const nama = text(row.nama)
@@ -147,39 +145,16 @@ async function restoreOfflineBackup(payload: BackupPayload, session: { id?: stri
     const rowCreatedAt = createdAt(row.created_at)
     const catatan = nullableText(row.catatan)
 
-    let legacyDuplicateQuery = supabaseAdmin
-      .from('data_harian')
-      .select('id')
-      .eq('tanggal', tanggal)
-      .eq('harga_per_kg', numberValue(row.harga_per_kg))
-      .eq('created_at', rowCreatedAt)
-
-    legacyDuplicateQuery = catatan === null
-      ? legacyDuplicateQuery.is('catatan', null)
-      : legacyDuplicateQuery.eq('catatan', catatan)
-
-    const { data: legacyDuplicate } = await legacyDuplicateQuery.maybeSingle()
-    if (legacyDuplicate?.id) {
-      idMap.set(sourceId, legacyDuplicate.id)
-      restorableDataIds.add(sourceId)
-      legacyMappedDataIds.add(sourceId)
-      increment(summary, 'data_harian', 'skipped')
-      continue
-    }
-
     const { error } = await supabaseAdmin.from('data_harian').insert({
       id: dataHarianId,
       tanggal,
       harga_per_kg: numberValue(row.harga_per_kg),
       catatan,
       created_at: rowCreatedAt,
-      created_by: session.id,
-      created_by_nama: session.nama,
     })
 
     if (error) {
       if (isDuplicateKey(error) && isDuplicateId(error)) {
-        idMap.set(sourceId, dataHarianId)
         restorableDataIds.add(sourceId)
         increment(summary, 'data_harian', 'skipped')
         continue
@@ -196,14 +171,13 @@ async function restoreOfflineBackup(payload: BackupPayload, session: { id?: stri
       continue
     }
 
-    idMap.set(sourceId, dataHarianId)
     restorableDataIds.add(sourceId)
     increment(summary, 'data_harian', 'inserted')
   }
 
   for (const row of rowsFrom(payload, 'supir_tonase')) {
     const parentSourceId = text(row.data_harian_id)
-    const dataHarianId = idMap.get(parentSourceId) ?? parentSourceId
+    const dataHarianId = parentSourceId
     if (!dataHarianId || !restorableDataIds.has(parentSourceId)) {
       increment(summary, 'supir_tonase', 'skipped')
       continue
@@ -212,21 +186,6 @@ async function restoreOfflineBackup(payload: BackupPayload, session: { id?: stri
     const namaSupir = text(row.nama_supir)
     const tonase = numberValue(row.tonase)
     const tanggal = dateText(row.tanggal)
-
-    if (legacyMappedDataIds.has(parentSourceId)) {
-      const { data: legacyDuplicate } = await supabaseAdmin
-        .from('supir_tonase')
-        .select('id')
-        .eq('data_harian_id', dataHarianId)
-        .eq('nama_supir', namaSupir)
-        .eq('tonase', tonase)
-        .eq('tanggal', tanggal)
-        .maybeSingle()
-      if (legacyDuplicate?.id) {
-        increment(summary, 'supir_tonase', 'skipped')
-        continue
-      }
-    }
 
     const { error } = await supabaseAdmin.from('supir_tonase').insert({
       id: idValue(row.id),
@@ -250,7 +209,7 @@ async function restoreOfflineBackup(payload: BackupPayload, session: { id?: stri
 
   for (const row of rowsFrom(payload, 'pemanen_tandan')) {
     const parentSourceId = text(row.data_harian_id)
-    const dataHarianId = idMap.get(parentSourceId) ?? parentSourceId
+    const dataHarianId = parentSourceId
     if (!dataHarianId || !restorableDataIds.has(parentSourceId)) {
       increment(summary, 'pemanen_tandan', 'skipped')
       continue
@@ -259,21 +218,6 @@ async function restoreOfflineBackup(payload: BackupPayload, session: { id?: stri
     const namaPemanen = text(row.nama_pemanen)
     const jumlahTandan = intValue(row.jumlah_tandan)
     const tanggal = dateText(row.tanggal)
-
-    if (legacyMappedDataIds.has(parentSourceId)) {
-      const { data: legacyDuplicate } = await supabaseAdmin
-        .from('pemanen_tandan')
-        .select('id')
-        .eq('data_harian_id', dataHarianId)
-        .eq('nama_pemanen', namaPemanen)
-        .eq('jumlah_tandan', jumlahTandan)
-        .eq('tanggal', tanggal)
-        .maybeSingle()
-      if (legacyDuplicate?.id) {
-        increment(summary, 'pemanen_tandan', 'skipped')
-        continue
-      }
-    }
 
     const { error } = await supabaseAdmin.from('pemanen_tandan').insert({
       id: idValue(row.id),
@@ -297,32 +241,12 @@ async function restoreOfflineBackup(payload: BackupPayload, session: { id?: stri
 
   for (const row of rowsFrom(payload, 'pengeluaran')) {
     const parentSourceId = text(row.data_harian_id)
-    const dataHarianId = (idMap.get(parentSourceId) ?? parentSourceId) || null
+    const dataHarianId = parentSourceId || null
 
     const tanggal = dateText(row.tanggal)
     const kategori = text(row.kategori)
     const deskripsi = nullableText(row.deskripsi)
     const jumlah = numberValue(row.jumlah)
-
-    if (legacyMappedDataIds.has(parentSourceId)) {
-      let legacyDuplicateQuery = supabaseAdmin
-        .from('pengeluaran')
-        .select('id')
-        .eq('data_harian_id', dataHarianId)
-        .eq('tanggal', tanggal)
-        .eq('kategori', kategori)
-        .eq('jumlah', jumlah)
-
-      legacyDuplicateQuery = deskripsi === null
-        ? legacyDuplicateQuery.is('deskripsi', null)
-        : legacyDuplicateQuery.eq('deskripsi', deskripsi)
-
-      const { data: legacyDuplicate } = await legacyDuplicateQuery.maybeSingle()
-      if (legacyDuplicate?.id) {
-        increment(summary, 'pengeluaran', 'skipped')
-        continue
-      }
-    }
 
     const { error } = await supabaseAdmin.from('pengeluaran').insert({
       id: idValue(row.id),
@@ -332,8 +256,6 @@ async function restoreOfflineBackup(payload: BackupPayload, session: { id?: stri
       deskripsi,
       jumlah,
       created_at: createdAt(row.created_at),
-      created_by: session.id,
-      created_by_nama: session.nama,
     })
 
     if (error) {
@@ -394,11 +316,17 @@ export async function POST(req: NextRequest) {
 
   try {
     const payload = await req.json() as BackupPayload
-    if (!payload || !Array.isArray(payload.data_harian)) {
+    if (
+      !payload ||
+      !Array.isArray(payload.data_harian) ||
+      !Array.isArray(payload.supir_tonase) ||
+      !Array.isArray(payload.pemanen_tandan) ||
+      !Array.isArray(payload.pengeluaran)
+    ) {
       return NextResponse.json({ error: 'Format backup tidak valid' }, { status: 400 })
     }
 
-    const { summary, errors } = await restoreOfflineBackup(payload, session)
+    const { summary, errors } = await restoreOfflineBackup(payload)
 
     await logActivity({
       userId: session.id,

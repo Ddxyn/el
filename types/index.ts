@@ -7,7 +7,7 @@ export type Role = 'admin' | 'petugas' | 'melihat'
 export interface User {
   id: string
   nama: string
-  role: 'admin' | 'petugas'
+  role: Role
   keterangan?: string
   aktif: boolean
   created_at: string

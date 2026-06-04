@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint . --max-warnings=0"
+    "lint": "eslint . --max-warnings=0",
+    "verify:backup": "node scripts/verify-offline-backup.js backup_sawit_1780340225731.json"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.105.4",

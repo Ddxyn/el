@@ -38,7 +38,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Tanggal dan harga wajib diisi' }, { status: 400 })
     }
 
-    const data = await createDataHarian(form, session.id!, session.nama)
+    const data = await createDataHarian(form)
 
     await logActivity({
       userId: session.id,

@@ -70,6 +70,57 @@ function calculateOfflineTotals(data) {
   }
 }
 
+function calculateWebTotals(data) {
+  const supir = rows(data, 'supir_tonase')
+  const pemanen = rows(data, 'pemanen_tandan')
+  const pengeluaran = rows(data, 'pengeluaran')
+
+  const viewRows = rows(data, 'data_harian').map((dh) => {
+    const id = String(dh.id || '')
+    const totalTonase = supir
+      .filter((row) => String(row.data_harian_id || '') === id)
+      .reduce((sum, row) => sum + numberValue(row.tonase), 0)
+    const totalPengeluaran = pengeluaran
+      .filter((row) => String(row.data_harian_id || '') === id)
+      .reduce((sum, row) => sum + numberValue(row.jumlah), 0)
+    const totalTandan = pemanen
+      .filter((row) => String(row.data_harian_id || '') === id)
+      .reduce((sum, row) => sum + intValue(row.jumlah_tandan), 0)
+    const totalPemasukan = totalTonase * numberValue(dh.harga_per_kg)
+
+    return {
+      total_tonase: totalTonase,
+      total_pemasukan: totalPemasukan,
+      total_pengeluaran: totalPengeluaran,
+      keuntungan: totalPemasukan - totalPengeluaran,
+      total_tandan: totalTandan,
+    }
+  })
+
+  return {
+    data_harian: rows(data, 'data_harian').length,
+    supir_tonase: supir.length,
+    pemanen_tandan: pemanen.length,
+    pengeluaran: pengeluaran.length,
+    total_tonase: viewRows.reduce((sum, row) => sum + row.total_tonase, 0),
+    total_pemasukan: viewRows.reduce((sum, row) => sum + row.total_pemasukan, 0),
+    total_pengeluaran: viewRows.reduce((sum, row) => sum + row.total_pengeluaran, 0),
+    keuntungan: viewRows.reduce((sum, row) => sum + row.keuntungan, 0),
+    total_tandan: viewRows.reduce((sum, row) => sum + row.total_tandan, 0),
+  }
+}
+
+function duplicateDates(data) {
+  const counts = new Map()
+  for (const row of rows(data, 'data_harian')) {
+    const tanggal = String(row.tanggal || '')
+    counts.set(tanggal, (counts.get(tanggal) || 0) + 1)
+  }
+  return Array.from(counts.entries())
+    .filter(([, count]) => count > 1)
+    .map(([tanggal, count]) => ({ tanggal, count }))
+}
+
 function parseExpected(args) {
   const expected = {}
   for (const arg of args) {
@@ -85,17 +136,29 @@ if (!filePath) {
   process.exit(1)
 }
 
-const totals = calculateOfflineTotals(readJson(filePath))
+const data = readJson(filePath)
+const offlineTotals = calculateOfflineTotals(data)
+const webTotals = calculateWebTotals(data)
 const expected = parseExpected(args)
 const failures = []
 
 for (const [key, expectedValue] of Object.entries(expected)) {
-  if (totals[key] !== expectedValue) {
-    failures.push(`${key}: expected ${expectedValue}, got ${totals[key]}`)
+  if (offlineTotals[key] !== expectedValue) {
+    failures.push(`${key}: expected ${expectedValue}, got ${offlineTotals[key]}`)
   }
 }
 
-console.log(JSON.stringify(totals, null, 2))
+for (const key of Object.keys(offlineTotals)) {
+  if (offlineTotals[key] !== webTotals[key]) {
+    failures.push(`${key}: offline ${offlineTotals[key]}, web ${webTotals[key]}`)
+  }
+}
+
+console.log(JSON.stringify({
+  offline: offlineTotals,
+  web: webTotals,
+  duplicate_dates: duplicateDates(data),
+}, null, 2))
 
 if (failures.length > 0) {
   console.error(failures.join('\n'))

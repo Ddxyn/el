@@ -30,7 +30,7 @@ export async function PUT(req: NextRequest, { params }: RouteContext) {
   try {
     const { id } = await params
     const form = await req.json()
-    await updateDataHarian(id, form, session.id!, session.nama)
+    await updateDataHarian(id, form)
     await logActivity({
       userId: session.id,
       userName: session.nama,

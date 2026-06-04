@@ -22,6 +22,13 @@ DROP INDEX IF EXISTS data_harian_tanggal_key;
 ALTER TABLE kategori_pengeluaran
   DROP CONSTRAINT IF EXISTS kategori_pengeluaran_nama_key;
 
+ALTER TABLE users
+  DROP CONSTRAINT IF EXISTS users_role_check;
+
+ALTER TABLE users
+  ADD CONSTRAINT users_role_check
+  CHECK (role IN ('admin', 'petugas', 'melihat'));
+
 ALTER TABLE data_harian
   ALTER COLUMN id DROP DEFAULT,
   ALTER COLUMN id TYPE TEXT USING id::text,
@@ -49,6 +56,26 @@ ALTER TABLE kategori_pengeluaran
   ALTER COLUMN id DROP DEFAULT,
   ALTER COLUMN id TYPE TEXT USING id::text,
   ALTER COLUMN id SET DEFAULT uuid_generate_v4()::text;
+
+ALTER TABLE data_harian
+  DROP COLUMN IF EXISTS created_by,
+  DROP COLUMN IF EXISTS created_by_nama,
+  DROP COLUMN IF EXISTS updated_by,
+  DROP COLUMN IF EXISTS updated_by_nama,
+  DROP COLUMN IF EXISTS updated_at;
+
+ALTER TABLE supir_tonase
+  DROP COLUMN IF EXISTS created_at;
+
+ALTER TABLE pemanen_tandan
+  DROP COLUMN IF EXISTS created_at;
+
+ALTER TABLE pengeluaran
+  DROP COLUMN IF EXISTS created_by,
+  DROP COLUMN IF EXISTS created_by_nama;
+
+ALTER TABLE kategori_pengeluaran
+  DROP COLUMN IF EXISTS created_at;
 
 ALTER TABLE activity_log
   ALTER COLUMN entity_id TYPE TEXT USING entity_id::text;
@@ -85,10 +112,10 @@ SELECT
   dh.tanggal,
   dh.harga_per_kg,
   dh.catatan,
-  dh.created_by_nama,
-  dh.updated_by_nama,
+  NULL::TEXT AS created_by_nama,
+  NULL::TEXT AS updated_by_nama,
   dh.created_at,
-  dh.updated_at,
+  dh.created_at AS updated_at,
   COALESCE(SUM(st.tonase), 0) AS total_tonase,
   COALESCE(SUM(st.tonase), 0) * dh.harga_per_kg AS total_pemasukan,
   COALESCE((
@@ -110,7 +137,6 @@ SELECT
   ), 0) AS jumlah_pemanen
 FROM data_harian dh
 LEFT JOIN supir_tonase st ON st.data_harian_id = dh.id
-GROUP BY dh.id, dh.tanggal, dh.harga_per_kg, dh.catatan,
-         dh.created_by_nama, dh.updated_by_nama, dh.created_at, dh.updated_at;
+GROUP BY dh.id, dh.tanggal, dh.harga_per_kg, dh.catatan, dh.created_at;
 
 COMMIT;

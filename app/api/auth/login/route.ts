@@ -5,6 +5,7 @@ import {
   setSessionCookie, createDbSession, invalidateDbSession
 } from '@/lib/auth'
 import { logActivity } from '@/lib/db'
+import type { Role } from '@/types'
 
 export const runtime = 'nodejs'
 
@@ -43,7 +44,7 @@ export async function POST(req: NextRequest) {
     const sessionUser = {
       id: user.id,
       nama: user.nama,
-      role: user.role as 'admin' | 'petugas',
+      role: user.role as Role,
     }
 
     // Admin: invalidate sesi lain (hanya 1 sesi aktif)

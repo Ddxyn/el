@@ -3,6 +3,7 @@ import bcrypt from 'bcryptjs'
 import { getSession, canInput, canManageUsers } from '@/lib/auth'
 import { supabaseAdmin } from '@/lib/supabase'
 import { getNamaHistory, getUsers, logActivity } from '@/lib/db'
+import type { Role } from '@/types'
 
 export const runtime = 'nodejs'
 
@@ -43,6 +44,7 @@ export async function POST(req: NextRequest) {
     const nama = typeof body.nama === 'string' ? body.nama.trim() : ''
     const password = typeof body.password === 'string' ? body.password : ''
     const keterangan = typeof body.keterangan === 'string' ? body.keterangan.trim() : null
+    const role: Exclude<Role, 'admin'> = body.role === 'melihat' ? 'melihat' : 'petugas'
 
     if (!nama || !password) {
       return NextResponse.json({ error: 'Nama dan password wajib diisi' }, { status: 400 })
@@ -55,7 +57,7 @@ export async function POST(req: NextRequest) {
 
     const { data, error } = await supabaseAdmin
       .from('users')
-      .insert({ nama, password_hash, role: 'petugas', keterangan })
+      .insert({ nama, password_hash, role, keterangan })
       .select('id, nama, role, keterangan, aktif, created_at')
       .single()
 
@@ -67,12 +69,12 @@ export async function POST(req: NextRequest) {
       action: 'CREATE_USER',
       entity: 'users',
       entityId: data.id,
-      detail: { role: 'petugas' },
+      detail: { role },
     })
 
     return NextResponse.json({ data }, { status: 201 })
   } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : 'Gagal membuat petugas'
+    const msg = err instanceof Error ? err.message : 'Gagal membuat user'
     return NextResponse.json({ error: msg }, { status: 500 })
   }
 }

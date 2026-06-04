@@ -14,19 +14,19 @@ export default function UsersClient({ initialUsers, currentUserId }: Props) {
   const [users, setUsers] = useState<User[]>(initialUsers)
   const [showForm, setShowForm] = useState(false)
   const [editUser, setEditUser] = useState<User | null>(null)
-  const [form, setForm] = useState({ nama: '', password: '', keterangan: '' })
+  const [form, setForm] = useState({ nama: '', password: '', keterangan: '', role: 'petugas' })
   const [showPwd, setShowPwd] = useState(false)
   const [loading, setLoading] = useState(false)
 
   function openAdd() {
     setEditUser(null)
-    setForm({ nama: '', password: '', keterangan: '' })
+    setForm({ nama: '', password: '', keterangan: '', role: 'petugas' })
     setShowForm(true)
   }
 
   function openEdit(u: User) {
     setEditUser(u)
-    setForm({ nama: u.nama, password: '', keterangan: u.keterangan ?? '' })
+    setForm({ nama: u.nama, password: '', keterangan: u.keterangan ?? '', role: u.role })
     setShowForm(true)
   }
 
@@ -48,7 +48,7 @@ export default function UsersClient({ initialUsers, currentUserId }: Props) {
         const data = await res.json()
         if (!res.ok) throw new Error(data.error)
         setUsers(u => u.map(x => x.id === editUser.id ? { ...x, ...data.data } : x))
-        toast.success('Petugas berhasil diperbarui')
+        toast.success('User berhasil diperbarui')
       } else {
         // Create
         if (!form.nama || !form.password) {
@@ -62,7 +62,7 @@ export default function UsersClient({ initialUsers, currentUserId }: Props) {
         const data = await res.json()
         if (!res.ok) throw new Error(data.error)
         setUsers(u => [data.data, ...u])
-        toast.success('Petugas berhasil ditambahkan')
+        toast.success('User berhasil ditambahkan')
       }
       setShowForm(false)
     } catch (err: unknown) {
@@ -99,7 +99,7 @@ export default function UsersClient({ initialUsers, currentUserId }: Props) {
     }
   }
 
-  const petugas = users.filter(u => u.role === 'petugas')
+  const petugas = users.filter(u => u.role !== 'admin')
   const admins = users.filter(u => u.role === 'admin')
 
   return (
@@ -107,7 +107,7 @@ export default function UsersClient({ initialUsers, currentUserId }: Props) {
       {/* Header aksi */}
       <div className="flex justify-end">
         <button onClick={openAdd} className="btn-primary flex items-center gap-2">
-          <Plus size={16} /> Tambah Petugas
+          <Plus size={16} /> Tambah User
         </button>
       </div>
 
@@ -116,7 +116,7 @@ export default function UsersClient({ initialUsers, currentUserId }: Props) {
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40">
           <div className="bg-white rounded-2xl p-6 w-full max-w-md shadow-2xl">
             <h2 className="text-lg font-bold mb-4">
-              {editUser ? `Edit: ${editUser.nama}` : 'Tambah Petugas Baru'}
+              {editUser ? `Edit: ${editUser.nama}` : 'Tambah User Baru'}
             </h2>
             <form onSubmit={handleSubmit} className="space-y-4">
               <div>
@@ -150,6 +150,19 @@ export default function UsersClient({ initialUsers, currentUserId }: Props) {
                   onChange={e => setForm(f => ({ ...f, keterangan: e.target.value }))}
                   placeholder="Jabatan, lokasi, dll" />
               </div>
+              {!editUser && (
+                <div>
+                  <label className="label">Role</label>
+                  <select
+                    className="input"
+                    value={form.role}
+                    onChange={e => setForm(f => ({ ...f, role: e.target.value }))}
+                  >
+                    <option value="petugas">Petugas</option>
+                    <option value="melihat">Melihat</option>
+                  </select>
+                </div>
+              )}
               <div className="flex gap-3 pt-2">
                 <button type="button" onClick={() => setShowForm(false)}
                   className="btn-secondary flex-1">Batal</button>
@@ -190,20 +203,20 @@ export default function UsersClient({ initialUsers, currentUserId }: Props) {
         </div>
       </div>
 
-      {/* Tabel Petugas */}
+      {/* Tabel User Operasional */}
       <div className="card overflow-hidden">
         <div className="px-5 py-4 bg-[#FF8F00] text-white flex items-center justify-between">
           <div>
-            <h3 className="font-bold">Petugas</h3>
+            <h3 className="font-bold">User Operasional</h3>
             <p className="text-xs text-white/80 mt-0.5">{petugas.length} akun terdaftar</p>
           </div>
         </div>
 
         {petugas.length === 0 ? (
           <div className="px-5 py-10 text-center text-gray-400">
-            <p>Belum ada petugas terdaftar.</p>
+            <p>Belum ada user operasional terdaftar.</p>
             <button onClick={openAdd} className="btn-primary mt-3 mx-auto">
-              + Tambah Petugas
+              + Tambah User
             </button>
           </div>
         ) : (
@@ -212,6 +225,7 @@ export default function UsersClient({ initialUsers, currentUserId }: Props) {
               <thead>
                 <tr>
                   <th>Nama</th>
+                  <th>Role</th>
                   <th>Keterangan</th>
                   <th>Status</th>
                   <th>Terdaftar</th>
@@ -230,6 +244,16 @@ export default function UsersClient({ initialUsers, currentUserId }: Props) {
                         </div>
                         <span className="font-medium">{u.nama}</span>
                       </div>
+                    </td>
+                    <td>
+                      <span className={clsx(
+                        'inline-flex px-2.5 py-1 rounded-full text-xs font-bold',
+                        u.role === 'melihat'
+                          ? 'bg-teal-100 text-teal-700'
+                          : 'bg-amber-100 text-amber-700'
+                      )}>
+                        {u.role === 'melihat' ? 'Melihat' : 'Petugas'}
+                      </span>
                     </td>
                     <td className="text-gray-400 text-sm">{u.keterangan || '—'}</td>
                     <td>
